@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+import sys
+import os
+import json
+import urllib.request
+
+# Munin plugin for PHP-FPM 8.x
+# Supports JSON status endpoint
+# Author: ChatGPT + Stanislav Janů
+
+def fetch_status(url):
+    try:
+        with urllib.request.urlopen(url, timeout=3) as response:
+            data = response.read()
+            return json.loads(data.decode())
+    except Exception as e:
+        print(f"# ERROR: {e}", file=sys.stderr)
+        sys.exit(1)
+
+def print_config(pool_name):
+    print(f"graph_title PHP-FPM ({pool_name})")
+    print("graph_vlabel Requests / connections")
+    print("graph_category php-fpm")
+    print("graph_args --base 1000 -l 0")
+    print("accepted_conn.label accepted connections")
+    print("listen_queue.label listen queue")
+    print("active_processes.label active processes")
+    print("idle_processes.label idle processes")
+    print("max_active_processes.label max active processes")
+    print("max_children_reached.label max children reached")
+    print("slow_requests.label slow requests")
+
+def print_values(status):
+    # PHP-FPM JSON uses spaces in keys; normalize them to underscores
+    normalized = {k.replace(" ", "_"): v for k, v in status.items()}
+
+    fields = [
+        "accepted_conn",
+        "listen_queue",
+        "active_processes",
+        "idle_processes",
+        "max_active_processes",
+        "max_children_reached",
+        "slow_requests",
+    ]
+
+    for key in fields:
+        value = normalized.get(key, 0)
+        print(f"{key}.value {value}")
+
+def main():
+    pool_name = os.path.basename(sys.argv[0]).replace("phpfpm-", "")
+    url = os.environ.get("url", f"http://127.0.0.1/status?json")
+
+    if len(sys.argv) > 1 and sys.argv[1] == "config":
+        print_config(pool_name)
+        sys.exit(0)
+
+    status = fetch_status(url)
+    print_values(status)
+
+if __name__ == "__main__":
+    main()
